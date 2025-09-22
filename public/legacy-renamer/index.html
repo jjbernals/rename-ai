@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Renombrador OCR/IA — Vista de PDFs como imágenes</title>
+
+    <!-- Tailwind (prototipo) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- PDF.js -->
+    <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    </script>
+
+    <!-- JSZip para descargas ZIP -->
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+    <style>
+        .thin-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+        .thin-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .thin-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+<header class="sticky top-0 z-10 bg-white/80 backdrop-blur border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3 justify-between">
+        <h1 class="text-lg font-semibold">Renombrador OCR/IA</h1>
+
+        <div class="flex items-center gap-2">
+            <!-- Estado de IA -->
+            <span id="aiStatus" class="hidden text-xs px-2 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+        Clasificando…
+      </span>
+
+            <!-- Clasificar -->
+            <button id="btnClassify"
+                    class="text-sm px-3 py-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-50"
+                    disabled>
+                Clasificar con IA
+            </button>
+
+            <!-- Descargar PDFs renombrados -->
+            <button id="btnZipRenamed"
+                    class="text-sm px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+                    disabled>
+                Descargar PDFs renombrados
+            </button>
+        </div>
+    </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Dropzone -->
+    <section class="space-y-4">
+        <div id="dropzone"
+             class="border-2 border-dashed border-slate-300 rounded-2xl bg-white p-6 sm:p-8 text-center transition hover:border-slate-400 cursor-pointer">
+            <div class="mx-auto w-full max-w-xl space-y-3">
+                <div class="text-4xl">📄</div>
+                <p class="text-base font-medium">Arrastra tus PDFs aquí o haz clic para seleccionarlos</p>
+                <p class="text-sm text-slate-500">Se convertirán en imágenes directamente en tu navegador.</p>
+                <div class="pt-3">
+                    <!-- Usamos botón en lugar de <label for="fileInput"> para NO duplicar el diálogo -->
+                    <button id="fileBtn"
+                            type="button"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm hover:bg-slate-800">
+                        Seleccionar archivos
+                    </button>
+                    <input id="fileInput" type="file" accept="application/pdf" multiple class="hidden" />
+                    <button id="btnClear" class="ml-3 text-sm text-slate-600 hover:text-slate-900">
+                        Limpiar
+                    </button>
+                </div>
+                <p class="text-xs text-slate-400">Sostén Ctrl/Shift para seleccionar varios archivos.</p>
+            </div>
+        </div>
+
+        <!-- Opciones -->
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+            <label class="inline-flex items-center gap-2">
+                <input id="chkAllPages" type="checkbox" class="accent-teal-600" checked />
+                Renderizar todas las páginas
+            </label>
+            <label class="inline-flex items-center gap-2">
+                Escala:
+                <select id="scaleSelect" class="border border-slate-300 bg-white rounded-md px-2 py-1">
+                    <option value="1.0">1.0x (rápido)</option>
+                    <option value="1.25">1.25x</option>
+                    <option value="1.5" selected>1.5x (recomendado)</option>
+                    <option value="2.0">2.0x (más nítido)</option>
+                </select>
+            </label>
+            <label class="inline-flex items-center gap-2">
+                Máx. páginas por PDF:
+                <input id="maxPages" type="number" min="1" value="25"
+                       class="w-20 border border-slate-300 bg-white rounded-md px-2 py-1" />
+            </label>
+        </div>
+    </section>
+
+    <section class="bg-white rounded-2xl border border-slate-200">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+            <div class="text-sm text-slate-600">
+                <span id="batchInfo">0 archivos</span>
+            </div>
+
+            <div class="w-64">
+                <div id="aiProgressWrap" class="hidden w-full h-2 rounded bg-slate-200 overflow-hidden">
+                    <div id="aiProgressBar" class="h-2 bg-teal-600" style="width:0%"></div>
+                </div>
+            </div>
+
+            <span id="aiStatus"
+                  class="hidden text-xs px-2 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+      Clasificando…
+    </span>
+        </div>
+
+        <div class="overflow-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-slate-600">
+                <tr>
+                    <th class="text-left px-4 py-2 w-[60%]">Archivo</th>
+                    <th class="text-left px-4 py-2">Páginas</th>
+                    <th class="text-left px-4 py-2">Progreso</th>
+                </tr>
+                </thead>
+                <tbody id="results" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </section>
+
+
+</main>
+
+<!-- Lógica separada -->
+<script src="./app.js"></script>
+</body>
+</html>

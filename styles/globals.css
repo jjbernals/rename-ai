@@ -1,0 +1,9 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light dark; }
+
+/* Micro estilos "Magic UI" */
+.magic-card { @apply rounded-2xl border border-slate-200/70 bg-white/60 backdrop-blur; }
+.magic-hero  { background-image: theme('backgroundImage.magic-gradient'); }
